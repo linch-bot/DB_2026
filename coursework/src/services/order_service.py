@@ -201,3 +201,39 @@ class OrderService:
         except Exception:
             self.session.rollback()
             raise
+
+    def hard_delete_cancelled_order(self, order_id: int) -> bool:
+        """Сценарій 3b (Hard Delete): фізично видаляє лише скасоване замовлення (з CASCADE)."""
+        try:
+            order = self.order_repo.get_order_with_details(order_id)
+            if not order:
+                raise NotFoundError(f"Замовлення з id={order_id} не знайдено.")
+            if order.status != "cancelled":
+                raise InvalidStateError(
+                    f"Жорстке видалення дозволене лише для скасованих замовлень (поточний статус: '{order.status}')."
+                )
+            deleted = self.order_repo.hard_delete_order(order_id)
+            self.session.commit()
+            return deleted
+        except Exception:
+            self.session.rollback()
+            raise
+
+    def list_orders(
+        self,
+        status: str | None = None,
+        customer_id: int | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[dict]:
+        """Сценарій 4b (Простий SELECT): список замовлень із даними клієнта та пагінацією."""
+        if limit <= 0 or limit > 100:
+            raise ValidationError("Параметр limit має бути в межах від 1 до 100.")
+        if offset < 0:
+            raise ValidationError("Параметр offset не може бути від'ємним.")
+        return self.order_repo.list_orders_with_customer(
+            status=status,
+            customer_id=customer_id,
+            limit=limit,
+            offset=offset,
+        )
